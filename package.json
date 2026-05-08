@@ -5,15 +5,19 @@
   "dependencies": {
     "@radix-ui/react-tabs": "^1.1.3",
     "@shadcn/ui": "^0.0.4",
+    "@supabase/supabase-js": "^2.89.0",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",
     "@testing-library/user-event": "^13.5.0",
     "@tonconnect/ui": "^2.0.12",
     "date-fns": "^4.1.0",
+    "dotenv": "^17.2.3",
     "firebase": "^11.3.1",
+    "firebase-admin": "^13.6.0",
     "framer-motion": "^12.5.0",
     "lucide-react": "^0.483.0",
+    "node-telegram-bot-api": "^0.67.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-firebase-hooks": "^5.1.1",
@@ -30,7 +34,8 @@
     "build": "GENERATE_SOURCEMAP=false react-scripts build",
     "build:prod": "GENERATE_SOURCEMAP=false react-scripts build",
     "test": "react-scripts test",
-    "eject": "react-scripts eject"
+    "eject": "react-scripts eject",
+    "bot": "node telegramBot.js"
   },
   "eslintConfig": {
     "extends": [
@@ -54,5 +59,17 @@
     "autoprefixer": "^10.4.21",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17"
+  },
+  "description": "A comprehensive Telegram Mini App built with React that combines gaming, farming, task management, and Web3 wallet integration with TON blockchain support.",
+  "main": "backfill.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/BasavarajuVB/Telegram-Mini-App.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/BasavarajuVB/Telegram-Mini-App/issues"
   }
 }

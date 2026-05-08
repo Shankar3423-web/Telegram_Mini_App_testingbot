@@ -1,239 +1,151 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import {  ref, push, set, update, onValue, remove } from 'firebase/database';
-import {database} from "../services/FirebaseConfig";
-import "../Styles/AdminTask.css"
+import React, { useEffect, useState } from "react";
+import { ref, push, set, onValue, remove, update } from "firebase/database";
+import { database } from "../services/FirebaseConfig";
+import "../Styles/AdminTask.css";
 
+const CATEGORIES = ["normal", "daily", "weekly", "achievements"];
+const TYPES = ["news", "game", "watch", "social", "partnership", "misc", "meta"];
 
-
-const AdminTask = () => {
-  const [taskForm, setTaskForm] = useState({
-    title: '',
-    description: '',
-    type: '',
-    score: '',
-    videoUrl: '',
-  });
+export default function AdminTask() {
   const [tasks, setTasks] = useState([]);
-  const [editingTaskId, setEditingTaskId] = useState(null);
-  const [message, setMessage] = useState({ text: '', color: '' });
+  const [form, setForm] = useState({
+    title: "",
+    description: "",
+    category: "",
+    type: "",
+    target: 1,
+    xp: 0,
+    url: "",
+    resetPolicy: "never", // Default
+  });
+  const [editing, setEditing] = useState(null);
 
   useEffect(() => {
-    const tasksRef = ref(database, 'tasks');
-    const unsubscribe = onValue(tasksRef, (snapshot) => {
-      const data = snapshot.val();
-      if (data) {
-        setTasks(Object.entries(data).map(([id, taskItem]) => ({ id, ...taskItem })));
-      } else {
-        setTasks([]);
-      }
+    const unsubscribers = [];
+    const all = {};
+
+    CATEGORIES.forEach((cat) => {
+      const r = ref(database, `tasks/${cat}`);
+      const unsub = onValue(r, (snap) => {
+        const data = snap.val() || {};
+        all[cat] = Object.entries(data).map(([id, t]) => ({
+          id,
+          category: cat,
+          ...t,
+        }));
+        setTasks(CATEGORIES.flatMap((c) => all[c] || []));
+      });
+      unsubscribers.push(unsub);
     });
 
-    return () => {
-      unsubscribe();
-    };
+    return () => unsubscribers.forEach((u) => u && u());
   }, []);
 
-  const showMessage = useCallback((msg, color) => {
-    setMessage({ text: msg, color });
-    setTimeout(() => {
-      setMessage({ text: '', color: '' });
-    }, 3000);
-  }, []);
+  const handleChange = (e) =>
+    setForm((p) => ({ ...p, [e.target.name]: e.target.value }));
 
   const resetForm = () => {
-    setTaskForm({ title: '', description: '', type: '', score: '', videoUrl: '' });
-    setEditingTaskId(null);
+    setForm({
+      title: "",
+      description: "",
+      category: "",
+      type: "",
+      target: 1,
+      xp: 0,
+      url: "",
+      resetPolicy: "never",
+    });
+    setEditing(null);
   };
 
-  const handleChange = (e) => {
-    setTaskForm(prevState => ({ ...prevState, [e.target.name]: e.target.value }));
-  };
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const { title, description, type, score, videoUrl } = taskForm;
-    if (title && type && score) {
-      if (editingTaskId) {
-        updateTask(editingTaskId, title, description, type, parseInt(score, 10), videoUrl);
-      } else {
-        createTask(title, description, type, parseInt(score, 10), videoUrl);
-      }
-    }
-  };
 
-  const createTask = (title, description, type, score, videoUrl) => {
-    const tasksRef = ref(database, 'tasks');
-    const newTaskRef = push(tasksRef);
-    const taskData = {
-      title,
-      description,
-      type,
-      score,
-      videoUrl,
-      createdAt: new Date().toISOString(),
+    const payload = {
+      title: form.title,
+      description: form.description,
+      type: form.type,
+      target: Number(form.target),
+      xp: Number(form.xp),
+      url: form.url || "",
+      resetPolicy: form.resetPolicy || "never",
+      updatedAt: Date.now(),
     };
 
-    set(newTaskRef, taskData)
-      .then(() => {
-        showMessage(`Task "${title}" created successfully!`, 'green');
-        resetForm();
-      })
-      .catch((error) => {
-        showMessage(`Error creating task: ${error.message}`, 'red');
-      });
-  };
-
-  const updateTask = (taskId, title, description, type, score, videoUrl) => {
-    const taskRef = ref(database, 'tasks/' + taskId);
-
-    update(taskRef, {
-      title,
-      description,
-      type,
-      score,
-      videoUrl,
-      updatedAt: new Date().toISOString(),
-    })
-      .then(() => {
-        showMessage('Task updated successfully!', 'green');
-        resetForm();
-      })
-      .catch((error) => {
-        showMessage(`Error updating task: ${error.message}`, 'red');
-      });
-  };
-
-  const handleEdit = (taskId) => {
-    const task = tasks.find(task => task.id === taskId);
-    if (task) {
-      setTaskForm({
-        title: task.title,
-        description: task.description || '',
-        type: task.type,
-        score: task.score.toString(),
-        videoUrl: task.videoUrl || ''
-      });
-      setEditingTaskId(taskId);
+    if (editing) {
+      await update(
+        ref(database, `tasks/${editing.category}/${editing.id}`),
+        payload
+      );
+    } else {
+      await set(
+        push(ref(database, `tasks/${form.category}`)),
+        { ...payload, createdAt: Date.now() }
+      );
     }
+    resetForm();
   };
 
-  const handleDelete = (taskId) => {
-    if (window.confirm('Are you sure you want to delete this task?')) {
-      const taskRef = ref(database, 'tasks/' + taskId);
-      remove(taskRef)
-        .then(() => {
-          showMessage('Task deleted successfully!', 'green');
-        })
-        .catch((error) => {
-          showMessage(`Error deleting task: ${error.message}`, 'red');
-        });
-    }
+  const handleDelete = async (task) => {
+    if (!window.confirm("Delete task?")) return;
+    await remove(ref(database, `tasks/${task.category}/${task.id}`));
   };
 
   return (
     <div className="task-container">
       <h1>Task Manager</h1>
-      <form id="taskForm" onSubmit={handleSubmit}>
-        <input
-          type="text"
-          name="title"
-          placeholder="Enter task title"
-          value={taskForm.title}
-          onChange={handleChange}
-          required
-        />
-        <input
-          type="text"
-          name="description"
-          placeholder="Enter task description (optional)"
-          value={taskForm.description}
-          onChange={handleChange}
-        />
-        <select
-          name="type"
-          value={taskForm.type}
-          onChange={handleChange}
-          required
-        >
-          <option value="">Select task type</option>
-          <option value="watch">Watch</option>
-          <option value="social">Social</option>
-          <option value="partnership">Partnership</option>
-          <option value="misc">Misc</option>
+
+      <form onSubmit={handleSubmit}>
+        <input name="title" placeholder="Title" value={form.title} onChange={handleChange} required />
+        <input name="description" placeholder="Description" value={form.description} onChange={handleChange} />
+
+        <select name="category" value={form.category} onChange={handleChange} required>
+          <option value="">Category</option>
+          {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
-        <input
-          type="number"
-          name="score"
-          placeholder="Enter task score"
-          value={taskForm.score}
-          onChange={handleChange}
-          required
-        />
-        <input
-          type="text"
-          name="videoUrl"
-          placeholder="Enter video URL (optional, for watch tasks)"
-          value={taskForm.videoUrl}
-          onChange={handleChange}
-        />
-        <button type="submit">
-          {editingTaskId ? 'Update Task' : 'Add Task'}
-        </button>
+
+        <select name="type" value={form.type} onChange={handleChange} required>
+          <option value="">Type</option>
+          {TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
+
+        <select name="resetPolicy" value={form.resetPolicy} onChange={handleChange} required>
+          <option value="never">Never</option>
+          <option value="daily">Daily</option>
+          <option value="weekly">Weekly</option>
+          <option value="repeatable">Repeatable</option>
+        </select>
+
+        <input name="target" type="number" value={form.target} onChange={handleChange} />
+        <input name="xp" type="number" value={form.xp} onChange={handleChange} required />
+        <input name="url" placeholder="URL (optional)" value={form.url} onChange={handleChange} />
+
+        <button type="submit">{editing ? "Update Task" : "Add Task"}</button>
       </form>
-      {message.text && (
-        <div id="message" style={{ color: message.color }}>
-          {message.text}
-        </div>
-      )}
-      <div id="taskList">
-        <h2>Existing Tasks</h2>
-        <table id="tasksTable">
-          <thead>
-            <tr>
-              <th>TaskId</th>
-              <th>Title</th>
-              <th>Type</th>
-              <th>Score</th>
-              <th>Description</th>
-              <th>Actions</th>
+
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>Title</th><th>Category</th><th>Type</th><th>Reset</th><th>XP</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {tasks.map((t, i) => (
+            <tr key={`${t.category}-${t.id}`}>
+              <td>{i + 1}</td>
+              <td>{t.title}</td>
+              <td>{t.category}</td>
+              <td>{t.type}</td>
+              <td>{t.resetPolicy || "never"}</td>
+              <td>{t.xp}</td>
+              <td>
+                <button onClick={() => setEditing(t)}>Edit</button>
+                <button onClick={() => handleDelete(t)}>Delete</button>
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {tasks.map((taskItem,index) => (
-              <tr key={taskItem.id}>
-                <td>{index+1}</td>
-                <td>{taskItem.title}</td>
-                <td>{taskItem.type}</td>
-                <td>{taskItem.score}</td>
-                <td>{taskItem.description}</td>
-                <td>
-                  <button
-                    className="edit-btn"
-                    onClick={() => handleEdit(taskItem.id)}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    className="delete-btn"
-                    onClick={() => handleDelete(taskItem.id)}
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {tasks.length === 0 && (
-              <tr>
-                <td colSpan="6" style={{ textAlign: 'center' }}>
-                  No tasks available
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
-};
-
-export default AdminTask;
+}

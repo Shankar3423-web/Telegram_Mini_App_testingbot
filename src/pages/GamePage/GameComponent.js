@@ -45,7 +45,7 @@
 //         onRestart={handleRestart}
 //       />
 
-      
+
 //     </div>
 //   );
 // }
@@ -71,18 +71,18 @@ function GameComponent() {
   const [gameKey, setGameKey] = useState(0); // used for remounting on restart
   const { user } = useTelegram();
 
-  
+
   const decreaseTicketCount = async (userId) => {
     if (!userId) return;
-  
+
     const ticketRef = ref(database, `users/${userId}/Score/no_of_tickets`);
-  
+
     try {
       const snapshot = await get(ticketRef);
-      
+
       if (snapshot.exists()) {
         let currentTickets = snapshot.val();
-        
+
         if (currentTickets > 0) {
           await update(ref(database, `users/${userId}/Score`), {
             no_of_tickets: currentTickets - 1,
@@ -99,10 +99,51 @@ function GameComponent() {
     }
   }
 
+  const completeGameTask = async () => {
+    const dailyTasksRef = ref(database, `tasks/daily`);
+    try {
+      const tasksSnapshot = await get(dailyTasksRef);
+      const tasksData = tasksSnapshot.val() || {};
+      const gameTaskId = Object.keys(tasksData).find(key => tasksData[key].type === "game");
+
+      if (gameTaskId) {
+        // Assume target is 1 for "Play Game" (Daily)
+        const taskStatusRef = ref(database, `connections/${user.id}/tasks/daily/${gameTaskId}`);
+        await update(taskStatusRef, {
+          progress: 1,
+          completed: true
+        });
+        console.log("Game task marked as completed");
+      }
+
+      // --- Update Achievements (Passive) ---
+      const achievementsRef = ref(database, `tasks/achievements`);
+      const achSnapshot = await get(achievementsRef);
+      if (achSnapshot.exists()) {
+        const achData = achSnapshot.val();
+        const gameAchievements = Object.entries(achData).filter(([_, t]) => t.type === 'game');
+
+        for (const [achId, achTask] of gameAchievements) {
+          const achUserRef = ref(database, `connections/${user.id}/tasks/achievements/${achId}`);
+          const achUserSnap = await get(achUserRef);
+          const currentProgress = achUserSnap.val()?.progress || 0;
+          const newProgress = currentProgress + 1;
+
+          await update(achUserRef, {
+            progress: newProgress,
+            completed: newProgress >= achTask.target
+          });
+        }
+      }
+    } catch (error) {
+      console.error("Error completing game task:", error);
+    }
+  };
+
   const handleStartGame = () => {
     setGameStarted(true);
     setGameOver(false);
-    
+
 
     let userId = user.id
     decreaseTicketCount(userId)
@@ -113,20 +154,14 @@ function GameComponent() {
     setFinalScore(score);
     setHighScore(high);
     setGameOver(true);
+    completeGameTask();
   };
 
   const handleRestart = () => {
-    setGameKey((prev) => prev + 1); 
+    setGameKey((prev) => prev + 1);
     setGameStarted(false);
     setGameOver(false);
-    const taskRef = ref(database, `connections/${user.id}/tasks/daily`);
-
-    try {
-       update(taskRef, { game: true }); // or set to false depending on logic
-      console.log("Game task updated in Firebase ✅");
-    } catch (error) {
-      console.error("Error updating game task in Firebase:", error);
-    }
+    // Task update moved to handleGameOver
   };
 
   // When the Back button is clicked, we set gameStarted to false.
@@ -151,7 +186,7 @@ function GameComponent() {
       />
 
     </div>
-    
+
   );
 }
 
